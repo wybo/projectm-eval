@@ -162,6 +162,36 @@ void prjm_eval_intrinsic_functions(prjm_eval_intrinsic_function_list_ptr list, u
     *list = intrinsic_function_table;
 }
 
+/* Milkdrop's original rand() generator: one per process (local patch: at file scope, so it can be reseeded). */
+static uint32_t prjm_eval_mt[N]; /* the array for the state vector  */
+static int32_t prjm_eval_mti; /* 0: not initialized yet (the first use seeds it with PRJM_EVAL_RAND_DEFAULT_SEED) */
+
+/* Fills the state vector from a seed; the next draw generates N words from it. */
+static void prjm_eval_init_genrand(uint32_t s)
+{
+    uint32_t* mt = prjm_eval_mt;
+    int32_t mti;
+    mt[0] = s & 0xffffffffUL;
+    for (mti = 1; mti < N; mti++)
+    {
+        mt[mti] =
+            (1812433253UL * (mt[mti - 1] ^ (mt[mti - 1] >> 30)) + mti);
+
+        /* See Knuth TAOCP Vol2. 3rd Ed. P.106 for multiplier. */
+        /* In the previous versions, MSBs of the seed affect   */
+        /* only MSBs of the array mt[].                        */
+        /* 2002/01/09 modified by Makoto Matsumoto             */
+        mt[mti] &= 0xffffffffUL;
+        /* for >32 bit machines */
+    }
+    prjm_eval_mti = N;
+}
+
+void prjm_eval_reseed_rand(uint32_t seed)
+{
+    prjm_eval_init_genrand(seed);
+}
+
 /* This is Milkdrop's original rand() implementation. */
 static uint32_t prjm_eval_genrand_int32(void)
 {
@@ -169,29 +199,14 @@ static uint32_t prjm_eval_genrand_int32(void)
     static uint32_t mag01[2] = { 0x0UL, MATRIX_A };
     /* mag01[x] = x * MATRIX_A  for x=0,1 */
 
-    static uint32_t mt[N]; /* the array for the state vector  */
-    static int32_t mti; /* mti==N+1 means mt[N] is not initialized */
+    uint32_t* mt = prjm_eval_mt;
 
-
-    if (!mti)
+    if (!prjm_eval_mti)
     {
-        uint32_t s = 0x4141f00d; // Initial Mersenne Twister seed
-        mt[0] = s & 0xffffffffUL;
-        for (mti = 1; mti < N; mti++)
-        {
-            mt[mti] =
-                (1812433253UL * (mt[mti - 1] ^ (mt[mti - 1] >> 30)) + mti);
-
-            /* See Knuth TAOCP Vol2. 3rd Ed. P.106 for multiplier. */
-            /* In the previous versions, MSBs of the seed affect   */
-            /* only MSBs of the array mt[].                        */
-            /* 2002/01/09 modified by Makoto Matsumoto             */
-            mt[mti] &= 0xffffffffUL;
-            /* for >32 bit machines */
-        }
+        prjm_eval_init_genrand(PRJM_EVAL_RAND_DEFAULT_SEED); // Initial Mersenne Twister seed
     }
 
-    if (mti >= N)
+    if (prjm_eval_mti >= N)
     { /* generate N words at one time */
         int32_t kk;
 
@@ -208,10 +223,10 @@ static uint32_t prjm_eval_genrand_int32(void)
         y = (mt[N - 1] & UPPER_MASK) | (mt[0] & LOWER_MASK);
         mt[N - 1] = mt[M - 1] ^ (y >> 1) ^ mag01[y & 0x1UL];
 
-        mti = 0;
+        prjm_eval_mti = 0;
     }
 
-    y = mt[mti++];
+    y = mt[prjm_eval_mti++];
 
     /* Tempering */
     y ^= (y >> 11);

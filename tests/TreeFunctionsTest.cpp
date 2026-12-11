@@ -2269,6 +2269,45 @@ TEST_F(TreeFunctions, RandFunction)
     testValue(INT32_MAX * 1000000000000000.0);
 }
 
+// Local patch (AI-VJ render cost): rand()'s generator can be reseeded, so a measuring render draws the same values every time.
+TEST_F(TreeFunctions, RandReseededGivesTheSameSequence)
+{
+    prjm_eval_variable_def_t* var;
+    auto* varNode = CreateVariableNode("x", 1000.0, &var);
+
+    auto* randNode = CreateEmptyNode(1);
+    randNode->func = prjm_eval_func_rand;
+    randNode->args[0] = varNode;
+
+    m_treeNodes.push_back(randNode);
+
+    auto sequenceAfterReseed = [&randNode](uint32_t seed)
+    {
+        prjm_eval_reseed_rand(seed);
+        std::vector<PRJM_EVAL_F> values;
+        for (int i = 0; i < 1000; i++) // more than the generator's 624 words: one regeneration inside
+        {
+            PRJM_EVAL_F value{};
+            PRJM_EVAL_F* valuePointer = &value;
+            randNode->func(randNode, &valuePointer);
+            values.push_back(*valuePointer);
+        }
+        return values;
+    };
+
+    auto first = sequenceAfterReseed(42);
+    auto second = sequenceAfterReseed(42);
+    auto other = sequenceAfterReseed(43);
+    EXPECT_EQ(first, second) << "the same seed draws the same values";
+    EXPECT_NE(first, other) << "another seed draws other values";
+
+    // The library's own start: what a process that never reseeds draws first
+    auto defaultStart = sequenceAfterReseed(PRJM_EVAL_RAND_DEFAULT_SEED);
+    auto defaultAgain = sequenceAfterReseed(PRJM_EVAL_RAND_DEFAULT_SEED);
+    EXPECT_EQ(defaultStart, defaultAgain);
+    EXPECT_NE(defaultStart, first);
+}
+
 TEST_F(TreeFunctions, InverseSquareRootFunction)
 {
     // Expression: "invsqrt(x)"

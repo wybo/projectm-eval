@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -160,6 +162,21 @@ PRJM_EVAL_F projectm_eval_code_execute(struct projectm_eval_code* code_handle);
  * @return A pointer to an error message. The context keeps ownership of the pointer, do not free it.
  */
 const char* projectm_eval_get_error(struct projectm_eval_context* ctx, int* line, int* column);
+
+/**
+ * @brief The seed rand()'s generator starts from in a process that never reseeds it (Milkdrop's own).
+ */
+#define PRJM_EVAL_RAND_DEFAULT_SEED 0x4141f00du
+
+/**
+ * @brief Reseeds rand()'s generator (local patch, AI-VJ render cost).
+ * rand() draws from one Mersenne Twister per process, started from PRJM_EVAL_RAND_DEFAULT_SEED at its first use. This
+ * starts it again from the given seed: the state the first use builds, from this seed instead. The generator is
+ * process-wide and unguarded, as rand() itself: call it where no expression runs on another thread. Pass
+ * PRJM_EVAL_RAND_DEFAULT_SEED to start the library's own sequence again.
+ * @param seed The seed.
+ */
+void prjm_eval_reseed_rand(uint32_t seed);
 
 #ifdef __cplusplus
 };
