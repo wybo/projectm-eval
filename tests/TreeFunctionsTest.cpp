@@ -2308,6 +2308,61 @@ TEST_F(TreeFunctions, RandReseededGivesTheSameSequence)
     EXPECT_NE(defaultStart, first);
 }
 
+// Local patch (AI-VJ render cost): rand()'s generator can be saved and put back, so the draws after a measuring render's
+// reseed are the ones that would have come without it.
+TEST_F(TreeFunctions, RandSavedAndRestoredGoesOnWhereItWas)
+{
+    prjm_eval_variable_def_t* var;
+    auto* varNode = CreateVariableNode("x", 1000.0, &var);
+
+    auto* randNode = CreateEmptyNode(1);
+    randNode->func = prjm_eval_func_rand;
+    randNode->args[0] = varNode;
+
+    m_treeNodes.push_back(randNode);
+
+    auto draw = [&randNode](int count)
+    {
+        std::vector<PRJM_EVAL_F> values;
+        for (int i = 0; i < count; i++)
+        {
+            PRJM_EVAL_F value{};
+            PRJM_EVAL_F* valuePointer = &value;
+            randNode->func(randNode, &valuePointer);
+            values.push_back(*valuePointer);
+        }
+        return values;
+    };
+
+    // Saved inside a block of 624 words and at a block's end: the restore carries the place in the block too
+    for (int drawnBefore : {100, 624, 1000})
+    {
+        prjm_eval_reseed_rand(42);
+        draw(drawnBefore);
+        auto expected = draw(1000);
+
+        prjm_eval_reseed_rand(42);
+        draw(drawnBefore);
+        prjm_eval_rand_state_t saved;
+        prjm_eval_save_rand(&saved);
+        prjm_eval_reseed_rand(7);
+        auto between = draw(1000);
+        prjm_eval_restore_rand(&saved);
+        EXPECT_EQ(draw(1000), expected) << "after " << drawnBefore << " draws";
+        EXPECT_NE(between, expected);
+    }
+
+    // A fresh seed's state (no word drawn yet) is saved and put back as such
+    prjm_eval_reseed_rand(42);
+    auto fromTheStart = draw(100);
+    prjm_eval_reseed_rand(42);
+    prjm_eval_rand_state_t fresh;
+    prjm_eval_save_rand(&fresh);
+    draw(50);
+    prjm_eval_restore_rand(&fresh);
+    EXPECT_EQ(draw(100), fromTheStart);
+}
+
 TEST_F(TreeFunctions, InverseSquareRootFunction)
 {
     // Expression: "invsqrt(x)"

@@ -192,6 +192,26 @@ void prjm_eval_reseed_rand(uint32_t seed)
     prjm_eval_init_genrand(seed);
 }
 
+void prjm_eval_save_rand(prjm_eval_rand_state_t* state)
+{
+    int32_t word;
+    for (word = 0; word < N; word++)
+    {
+        state->words[word] = prjm_eval_mt[word];
+    }
+    state->index = prjm_eval_mti;
+}
+
+void prjm_eval_restore_rand(const prjm_eval_rand_state_t* state)
+{
+    int32_t word;
+    for (word = 0; word < N; word++)
+    {
+        prjm_eval_mt[word] = state->words[word];
+    }
+    prjm_eval_mti = state->index;
+}
+
 /* This is Milkdrop's original rand() implementation. */
 static uint32_t prjm_eval_genrand_int32(void)
 {

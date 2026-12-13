@@ -178,6 +178,32 @@ const char* projectm_eval_get_error(struct projectm_eval_context* ctx, int* line
  */
 void prjm_eval_reseed_rand(uint32_t seed);
 
+/**
+ * @brief The state of rand()'s generator (local patch, AI-VJ render cost): what prjm_eval_save_rand fills and
+ * prjm_eval_restore_rand puts back.
+ */
+typedef struct prjm_eval_rand_state
+{
+    uint32_t words[624]; /*!< The Mersenne Twister's state vector. */
+    int32_t index;       /*!< The next word to draw; 0 while the generator has not been used yet. */
+} prjm_eval_rand_state_t;
+
+/**
+ * @brief Copies the state of rand()'s generator (local patch, AI-VJ render cost).
+ * With prjm_eval_restore_rand: a caller that reseeds the generator for a while (a measuring render) puts it back where it
+ * was, so the draws after it are the ones that would have come without the reseed. A generator not used yet is saved as
+ * such: restored, its first use seeds it with PRJM_EVAL_RAND_DEFAULT_SEED. Unguarded, as prjm_eval_reseed_rand.
+ * @param state Receives the state.
+ */
+void prjm_eval_save_rand(prjm_eval_rand_state_t* state);
+
+/**
+ * @brief Puts rand()'s generator back in a state prjm_eval_save_rand copied (local patch, AI-VJ render cost).
+ * Unguarded, as prjm_eval_reseed_rand.
+ * @param state The state to continue from.
+ */
+void prjm_eval_restore_rand(const prjm_eval_rand_state_t* state);
+
 #ifdef __cplusplus
 };
 #endif
